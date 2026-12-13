@@ -173,8 +173,17 @@
   async function refit() {
     if (!refitArgs) return;
     try {
-      await fitView(refitArgs.g, refitArgs.keep, refitArgs.pts);
-      report(refitArgs.g, refitArgs.fitKeep);
+      var g = refitArgs.g;
+      if (MODEL.animate && autoSlider) {
+        // Подвижная точка обегает окружность — кадр должен покрыть весь ход,
+        // иначе при прокрутке ползунка чертёж уезжает за край.
+        if (!autoBox) autoBox = await animBox();
+        if (autoBox) await fitBox(g, autoBox);
+        else await fitView(g, refitArgs.keep, refitArgs.pts);
+      } else {
+        await fitView(g, refitArgs.keep, refitArgs.pts);
+      }
+      report(g, refitArgs.fitKeep);
     } catch (e) {}
   }
 
@@ -345,14 +354,55 @@
   window.__stop = function () { setAuto(false); };
   window.__reset = function () { location.reload(); };
 
-  var autoTimer = null, autoSlider = null, autoDir = 1, autoVal = 0;
+  var autoTimer = null, autoSlider = null, autoDir = 1, autoVal = 0, autoBox = null, animBusy = false;
 
-  function startAuto(g, name, slider) {
-    autoSlider = slider;
-    if (slider.max === 0) return;
-    setAuto(true);
+  // Кадр на весь ход анимации. Прогоняем ползунок по опорным значениям и
+  // объединяем габариты видимых точек: иначе при вращении P₁ и P₂
+  // обегают окружности и уезжают за край кадра.
+  async function animBox() {
+    if (!autoSlider || !refitArgs || animBusy) return autoBox;
+    animBusy = true;
+    var g = refitArgs.g, box = null;
+    var rng = document.getElementById("slider");
+    var saved = parseFloat(rng.value);
+    var stops = [autoSlider.min, autoSlider.max * 0.25,
+      autoSlider.max * 0.5, autoSlider.max * 0.75, autoSlider.max];
+    for (var i = 0; i < stops.length; i++) {
+      try { g.setValue(autoSlider.name, stops[i]); g.updateConstruction(); } catch (e) {}
+      await new Promise(function (r) { setTimeout(r, 150); });
+      g.getAllObjectNames().forEach(function (n) {
+        if (!refitArgs.keep[n]) return;
+        try {
+          if (g.getObjectType(n) !== "point") return;
+          var x = g.getXcoord(n), y = g.getYcoord(n);
+          if (!isFinite(x) || !isFinite(y)) return;
+          if (!box) box = { x0: x, x1: x, y0: y, y1: y };
+          if (x < box.x0) box.x0 = x; if (x > box.x1) box.x1 = x;
+          if (y < box.y0) box.y0 = y; if (y > box.y1) box.y1 = y;
+        } catch (e) {}
+      });
+    }
+    try { g.setValue(autoSlider.name, saved); g.updateConstruction(); } catch (e) {}
+    rng.value = saved;
+    if (box) await fitBox(g, box);
+    animBusy = false;
+    return box;
   }
-  window.__startAuto = startAuto;
+
+  // Подгонка кадра под заданный прямоугольник.
+  async function fitBox(g, b) {
+    if (!b) return;
+    var cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    var w0 = Math.max(b.x1 - b.x0, 1.2), h0 = Math.max(b.y1 - b.y0, 1.2);
+    var FILL = 0.74;
+    for (var i = 0; i < 3; i++) {
+      var vp = viewProps(g);
+      var s = Math.max(w0 / (vp.width * FILL), h0 / (vp.height * FILL));
+      setRect(g, cx, cy, s);
+      var vp2 = viewProps(g);
+      if (Math.abs(vp2.invXscale - vp2.invYscale) < 1e-12) break;
+    }
+  }
 
   function setAuto(on) {
     if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
