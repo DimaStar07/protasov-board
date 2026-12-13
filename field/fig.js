@@ -45,12 +45,26 @@
     g.setCoordSystem(cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2);
   }
 
-  function contentBox(g, keep, maxSpan) {
+  // Габарит по объектам. maxSpan отсекает гигантов (образы при инверсии),
+  // near — привязка к якорному прямоугольнику: берём только то, что рядом.
+  function contentBox(g, keep, maxSpan, near) {
     var b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
     function add(x, y) {
       if (!isFinite(x) || !isFinite(y)) return;
+      if (near && (x < near.x0 || x > near.x1 || y < near.y0 || y > near.y1)) return;
       if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x;
       if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y;
+    }
+    // Для боксов (окружности, эллипсы) проверяем ЦЕНТР, а не весь бокс:
+    // окружность с центром в конструкции берём целиком, даже если она
+    // торчит за якорь. Образы при инверсии (e18) имеют центр далеко —
+    // они в кадр не попадают и чертёж не ужимают.
+    function addBox(x0, y0, x1, y1) {
+      if (!isFinite(x0) || !isFinite(x1) || !isFinite(y0) || !isFinite(y1)) return;
+      if (maxSpan && (x1 - x0 > maxSpan || y1 - y0 > maxSpan)) return;
+      var mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+      if (near && (mx < near.x0 || mx > near.x1 || my < near.y0 || my > near.y1)) return;
+      add(x0, y0); add(x1, y1);
     }
     g.getAllObjectNames().forEach(function (n) {
       if (!keep[n]) return;
@@ -63,13 +77,11 @@
           // getValue("x(c)") даёт 0 для окружности! Нужен центр явно.
           var c = g.getValue("x(Center(" + n + "))"), d = g.getValue("y(Center(" + n + "))");
           var r = g.getValue("Radius(" + n + ")");
-          if (isFinite(c) && isFinite(d) && isFinite(r)) {
-            if (!maxSpan || 2 * r <= maxSpan) { add(c - r, d - r); add(c + r, d + r); }
-          }
+          if (isFinite(c) && isFinite(d) && isFinite(r)) addBox(c - r, d - r, c + r, d + r);
         } else if (ty === "ellipse") {
           var ec = g.getValue("x(Center(" + n + "))"), ed = g.getValue("y(Center(" + n + "))");
           var a = g.getValue("a(" + n + ")"), bb = g.getValue("b(" + n + ")");
-          if (isFinite(ec) && isFinite(ed)) { add(ec - (isFinite(a) ? a : 1), ed - (isFinite(bb) ? bb : 1)); add(ec + (isFinite(a) ? a : 1), ed + (isFinite(bb) ? bb : 1)); }
+          if (isFinite(ec) && isFinite(ed)) addBox(ec - (isFinite(a) ? a : 1), ed - (isFinite(bb) ? bb : 1), ec + (isFinite(a) ? a : 1), ed + (isFinite(bb) ? bb : 1));
         } else if (ty === "segment" || ty === "arc") {
           var sx = g.getValue("x(AbsoluteStartPoint(" + n + "))");
           var sy = g.getValue("y(AbsoluteStartPoint(" + n + "))");
@@ -106,10 +118,12 @@
   }
 
   async function fitView(g, keep, pts) {
+    // Кадр = все видимые объекты, но без «гигантов»: образы окружностей при
+    // инверсии (e18) в сотни раз больше чертежа и, попав в кадр, ужимают всё
+    // в точку. Порог — от габарита подвижных точек.
     var span = pointSpan(g, keep);
-    // Габарит по точкам плюс умеренные окружности. Гиганты (образы при
-    // инверсии) отсекаем по порогу: иначе весь чертёж ужимается в точку.
-    var b = contentBox(g, keep, Math.max(span * 4, 5));
+    var b = contentBox(g, keep, Math.max(span * 4, 4), null);
+    if (!b || !isFinite(b.x0)) b = contentBox(g, keep, 0, null);
     var cx = 0, cy = 0, w0 = 4, h0 = 4;
     if (b) {
       cx = (b.x0 + b.x1) / 2; cy = (b.y0 + b.y1) / 2;
@@ -152,6 +166,51 @@
   }
 
   var DIAG = [];
+  var refitArgs = null;
+
+  // Повторная подгонка кадра: размеры апплета и шрифтов меняются после
+  // первичной отрисовки, поэтому старый кадр оказывается смещённым.
+  async function refit() {
+    if (!refitArgs) return;
+    try {
+      await fitView(refitArgs.g, refitArgs.keep, refitArgs.pts);
+      report(refitArgs.g, refitArgs.fitKeep);
+    } catch (e) {}
+  }
+
+  // Диагностика: инварианты и отступы содержимого до края кадра.
+  function report(g, fitKeep) {
+    var out = [];
+    (MODEL.checks || []).forEach(function (ch, i) {
+      var nm = "vk" + i, v = null;
+      try { if (g.evalCommand(nm + "=" + ch.expr)) { v = g.getValue(nm); g.evalCommand("Delete(" + nm + ")"); } } catch (e) {}
+      out.push({ name: ch.name, value: (typeof v === "number" && isFinite(v)) ? v : null });
+    });
+    var d = { id: MODEL.id, checks: out };
+    try {
+      var vp = viewProps(g);
+      var cb = contentBox(g, fitKeep, Math.max(pointSpan(g, fitKeep) * 4, 4), null);
+      d.view = { w: vp.width, h: vp.height,
+        x0: vp.xMin, y0: vp.yMin,
+        x1: vp.xMin + vp.width * vp.invXscale,
+        y1: vp.yMin + vp.height * vp.invYscale,
+        uniform: Math.abs(vp.invXscale - vp.invYscale) < 1e-9 };
+      if (cb) {
+        d.content = { x0: cb.x0, y0: cb.y0, x1: cb.x1, y1: cb.y1,
+          padPx: [
+            (cb.x0 - d.view.x0) / vp.invXscale,
+            (cb.y0 - d.view.y0) / vp.invYscale,
+            (d.view.x1 - cb.x1) / vp.invXscale,
+            (d.view.y1 - cb.y1) / vp.invYscale
+          ] };
+      }
+    } catch (e) {}
+    var ex = -1;
+    for (var k = 0; k < DIAG.length; k++) if (DIAG[k].id === MODEL.id) ex = k;
+    if (ex >= 0) DIAG[ex] = d; else DIAG.push(d);
+    var pre = document.getElementById("diag");
+    if (pre) pre.textContent = JSON.stringify(DIAG);
+  }
 
   async function runModel(g, MODEL) {
     var slider = findSlider(MODEL);
@@ -224,6 +283,10 @@
     if (MODEL.fit && MODEL.fit.length) MODEL.fit.forEach(function (n) { fitKeep[n] = 1; });
     Object.keys(keep).forEach(function (n) { if (keep[n]) fitKeep[n] = 1; });
     await fitView(g, fitKeep, pts);
+    // Апплет меняет размер после вставки в DOM, поэтому первый расчёт кадра
+    // почти всегда «мимо». Пересчитываем, когда раскладка устоялась.
+    refitArgs = { g: g, keep: fitKeep, fitKeep: fitKeep, pts: pts };
+    [180, 600, 1400].forEach(function (t) { setTimeout(refit, t); });
 
     // Ползунок GeoGebra печатает подпись прямо на чертеже — прячем его,
     // управляем обычным input в панели под апплетом.
@@ -251,35 +314,8 @@
     // при вращении точки уезжают за край. Смотреть — кнопкой «▶».
     if (MODEL.animate && slider) { autoSlider = slider; }
 
-    var out = [];
-    (MODEL.checks || []).forEach(function (ch, i) {
-      var nm = "vk" + i, v = null;
-      try { if (g.evalCommand(nm + "=" + ch.expr)) { v = g.getValue(nm); g.evalCommand("Delete(" + nm + ")"); } } catch (e) {}
-      out.push({ name: ch.name, value: (typeof v === "number" && isFinite(v)) ? v : null });
-    });
-
-    var d = { id: MODEL.id, checks: out, objects: names.length };
-    try {
-      var vp = viewProps(g);
-      var cb = contentBox(g, fitKeep);
-      d.view = { w: vp.width, h: vp.height,
-        x0: vp.xMin, y0: vp.yMin,
-        x1: vp.xMin + vp.width * vp.invXscale,
-        y1: vp.yMin + vp.height * vp.invYscale,
-        uniform: Math.abs(vp.invXscale - vp.invYscale) < 1e-9 };
-      if (cb) {
-        d.content = { x0: cb.x0, y0: cb.y0, x1: cb.x1, y1: cb.y1,
-          padPx: [
-            (cb.x0 - d.view.x0) / vp.invXscale,
-            (cb.y0 - d.view.y0) / vp.invYscale,
-            (d.view.x1 - cb.x1) / vp.invXscale,
-            (d.view.y1 - cb.y1) / vp.invYscale
-          ] };
-      }
-    } catch (e) {}
-    DIAG.push(d);
-    var pre = document.getElementById("diag");
-    if (pre) pre.textContent = JSON.stringify(DIAG);
+    refitArgs.objects = names.length;
+    report(g, fitKeep);
     document.body.setAttribute("data-ready", "1");
     try { parent.postMessage({ board: "ready", id: MODEL.id }, "*"); } catch (e) {}
   }
