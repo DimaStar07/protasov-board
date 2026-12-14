@@ -229,13 +229,25 @@
     apply(animate);
   }
 
+  // Двойной клик по блоку подлетает к паре «текст + чертёж» целиком,
+  // а не только к чертежу: иначе длинное решение обрезается слева.
   function focusOn(c) {
-    var fw = c.fig.offsetWidth || FIG_W;
-    var z = Math.min(1, (innerWidth - 100) / fw);
-    z = Math.max(0.4, z);
-    var fx = parseFloat(c.fig.style.left) || 0;
-    var fy = parseFloat(c.fig.style.top) || 0;
-    centerOn(fx + fw / 2, fy + APP_H / 2, z, true);
+    var t = c.text, f = c.fig;
+    var x0 = Math.min(parseFloat(t.style.left) || 0, parseFloat(f.style.left) || 0);
+    var x1 = Math.max((parseFloat(t.style.left) || 0) + (t.offsetWidth || TXT_W),
+                      (parseFloat(f.style.left) || 0) + (f.offsetWidth || FIG_W));
+    var y0 = Math.min(parseFloat(t.style.top) || 0, parseFloat(f.style.top) || 0);
+    var y1 = Math.max((parseFloat(t.style.top) || 0) + (t.offsetHeight || 400),
+                      (parseFloat(f.style.top) || 0) + APP_H + 16);
+    var pw = Math.max(x1 - x0, 200), ph = Math.max(y1 - y0, 200);
+    // Высота текста у сложных задач больше экрана: целиком вписать нельзя,
+    // поэтому ограничиваем её разумным окном и ставим блок от верха.
+    var z = Math.min(1.2, (innerWidth - 120) / pw, (innerHeight - 120) / Math.min(ph, 760));
+    z = Math.max(0.32, z);
+    state.z = z;
+    state.x = Math.round((innerWidth - pw * z) / 2 - x0 * z);
+    state.y = Math.round(70 - y0 * z);
+    apply(true);
   }
 
   /* ---------------- ввод ---------------- */
