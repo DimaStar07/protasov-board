@@ -87,17 +87,12 @@
               'data-src="fig.html?id=' + encodeURIComponent(m.id) + '" ' +
               'style="width:' + APP_W + 'px;height:' + APP_H + 'px"></iframe>' +
           '</div>' +
-          '<div class="tools">' +
-            '<button type="button" data-act="play">▶</button>' +
-            '<button type="button" data-act="stop">■</button>' +
-            '<button type="button" data-act="reset">⟲</button>' +
-          '</div>' +
         '</div>';
       world.appendChild(f);
 
       cards.push({ id: m.id, model: m, fig: f, text: t });
 
-      var h = Math.max(t.offsetHeight, APP_H + 62);
+      var h = Math.max(t.offsetHeight, APP_H + 16);
       colY[ci] = by + h + CELL_GAP;
       colH[ci] = colY[ci];
     });
@@ -297,20 +292,6 @@
         else if (v === "fit") fitAll(true);
         else if (v === "start") centerOn((FIG_X + FIG_W) / 2, 360, startZ(), true);
       });
-    });
-
-    stage.addEventListener("click", function (ev) {
-      var b = ev.target.closest("button[data-act]");
-      if (!b) return;
-      var f = b.closest(".fig");
-      if (!f) return;
-      var fr = f.querySelector(".fr");
-      var act = b.getAttribute("data-act");
-      try {
-        if (act === "play") fr.contentWindow.__play();
-        else if (act === "stop") fr.contentWindow.__stop();
-        else if (act === "reset") fr.contentWindow.__reset();
-      } catch (e) {}
     });
   }
 
