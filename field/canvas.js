@@ -2,15 +2,16 @@
 // Пустое место тянется мышкой, колесо — масштаб. Чертежи живут в iframe,
 // поэтому масштаб поля их не ломает (как вложения в Miro).
 (function () {
-  var DATA = window.__DATA__ || { models: [], solutions: {} };
+  var DATA = window.__DATA__ || { models: [], solutions: {}, proofs: {} };
   var MODELS = DATA.models || [];
   var SOL = DATA.solutions || {};
+  var PR = DATA.proofs || {};
 
-  var TXT_W = 430;      // колонка текста
-  var FIG_X = 470;      // отступ чертежа от текста
+  var TXT_W = 620;      // колонка текста
+  var FIG_X = 660;      // отступ чертежа от текста
   var APP_W = 560, APP_H = 400;
   var FIG_W = APP_W + 16;  // ширина листа с чертежом
-  var COL_PITCH = 1180;  // шаг между колонками блоков
+  var COL_PITCH = 1420;  // шаг между колонками блоков
   var CELL_GAP = 120;    // вертикальный зазор между блоками в колонке
 
   var GROUP = { z1: "Задачи 1–6", butterfly: "Классическая теорема о бабочке", e1: "Упражнения" };
@@ -68,7 +69,10 @@
         '<div class="num">' + esc(m.num) + '</div>' +
         '<h2>' + esc(m.title) + '</h2>' +
         '<p class="st">' + esc(m.statement) + '</p>' +
-        (SOL[m.id] ? '<div class="idea"><span>идея решения</span>' + esc(SOL[m.id]) + '</div>' : '') +
+        (PR[m.id] ? '<div class="idea proof"><span>решение</span>' +
+           '<ol>' + PR[m.id].map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
+           '</div>'
+         : (SOL[m.id] ? '<div class="idea"><span>идея решения</span>' + esc(SOL[m.id]) + '</div>' : '')) +
         '<p class="hint"><b>Что тянуть:</b> ' + esc(m.hint) + '</p>';
       world.appendChild(t);
 
