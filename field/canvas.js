@@ -72,8 +72,7 @@
         (PR[m.id] ? '<div class="idea proof"><span>решение</span>' +
            '<ol>' + PR[m.id].map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
            '</div>'
-         : (SOL[m.id] ? '<div class="idea"><span>идея решения</span>' + esc(SOL[m.id]) + '</div>' : '')) +
-        '<p class="hint"><b>Что тянуть:</b> ' + esc(m.hint) + '</p>';
+         : (SOL[m.id] ? '<div class="idea"><span>идея решения</span>' + esc(SOL[m.id]) + '</div>' : '')) ;
       world.appendChild(t);
 
       var f = node("div", "b fig");
