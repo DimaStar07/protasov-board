@@ -14,7 +14,7 @@
   var COL_PITCH = 1420;  // шаг между колонками блоков
   var CELL_GAP = 120;    // вертикальный зазор между блоками в колонке
 
-  var GROUP = { z1: "Задачи 1–6", butterfly: "Классическая теорема о бабочке", e1: "Упражнения" };
+  var GROUP = { z1: "Задачи 1–4", e1: "Упражнения 1–4", z5: "Задачи 5–6", butterfly: "Теорема о бабочке", e7: "Упражнения" };
 
   var stage = document.getElementById("stage");
   var world = document.getElementById("world");
