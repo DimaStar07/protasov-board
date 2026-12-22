@@ -248,11 +248,13 @@
 
     var MAIN = /^(A|B|C|D|E|F|H|K|L|M|N|O|P|Q|R|S|V|W|X|U|T[1-4]?|P[12]|Q[12]|M[12]|N[12]|A[12]|B[12]|E[12]|F[12]|O[12]|V0|VA|Ca|Cb|c|c[12]|k[1-4]|big|small|alpha|gam)$/;
     var names = g.getAllObjectNames();
+    (MODEL.hide || []).forEach(function (n) { delete keep[n]; });
     names.forEach(function (n) {
       if (MAIN.test(n)) keep[n] = 1;
       // Текстовые объекты моделей (подписи вида «θ = …») на доске дублируют
       // HTML-ползунок, поэтому их не показываем.
     });
+    (MODEL.hide || []).forEach(function (n) { keep[n] = 0; });
     sliders.forEach(function (s) { keep[s.name] = 0; });
     names.forEach(function (n) {
       if (sliderNames[n]) { try { g.setLabelVisible(n, false); } catch (e) {} }
@@ -271,6 +273,7 @@
         var isPt = (g.getObjectType(n) === "point");
         g.setLabelStyle(n, 0);
         g.setLabelVisible(n, !!(keep[n] && isPt && (!labList || lab[n])));
+        if (keep[n] && MODEL.caption && MODEL.caption[n]) { g.setCaption(n, MODEL.caption[n]); g.setLabelMode(n, 3); }
       } catch (e) {}
     });
     (MODEL.moves || []).forEach(function (n) {
