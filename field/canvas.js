@@ -41,14 +41,26 @@
       '<span>двойной клик</span>подлететь к блоку<span>0</span>всё поле</div>';
     world.appendChild(intro);
 
-    // Раскладка в два столбца: блоки идут сверху вниз, заполняя более короткий.
-    var colY = [400, 400];
-    var colX = [0, COL_PITCH];
-    var colH = [0, 0];
+    // Строками слева-направо, сверху вниз: первый ряд — 1, 2; второй — 3, 4; и т.д.
+    // Каждая модель — текст (TXT_W) + рисунок (FIG_W) в одной ячейке шириной COL_PITCH.
+    var CELL_W = FIG_X + FIG_W;
+    var rowX = 0, rowY = 400, rowH = 0, maxW = 0;
+    var COLS = 2;
+    var col = 0, started = false;
+
+    function newRow() {
+      rowX = 0;
+      rowY += rowH + CELL_GAP;
+      rowH = 0;
+    }
 
     MODELS.forEach(function (m, i) {
-      var ci = colH[0] <= colH[1] ? 0 : 1;
-      var bx = colX[ci], by = colY[ci];
+      if (!started) { started = true; }
+      else if (col >= COLS) {
+        newRow();
+        col = 0;
+      }
+      var bx = rowX, by = rowY;
 
       if (GROUP[m.id]) {
         var g = node("div", "group");
@@ -57,7 +69,6 @@
         g.textContent = GROUP[m.id];
         world.appendChild(g);
         by += 26;
-        colY[ci] = by;
       }
 
       var t = node("div", "b text");
@@ -69,10 +80,10 @@
         '<div class="num">' + esc(m.num) + '</div>' +
         '<h2>' + esc(m.title) + '</h2>' +
         '<p class="st">' + esc(m.statement) + '</p>' +
-        (PR[m.id] ? '<div class="idea proof"><span>решение</span>' +
+        (PR[m.id] ? '<div class="idea proof"><span>Доказательство</span>' +
            '<ol>' + PR[m.id].map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
            '</div>'
-         : (SOL[m.id] ? '<div class="idea"><span>идея решения</span>' + esc(SOL[m.id]) + '</div>' : '')) ;
+         : (SOL[m.id] ? '<div class="idea"><span>Идея решения</span>' + esc(SOL[m.id]) + '</div>' : '')) ;
       world.appendChild(t);
 
       var f = node("div", "b fig");
@@ -85,7 +96,7 @@
       f.innerHTML =
         '<div class="sheet">' +
           '<div class="frwrap" style="width:' + APP_W + 'px;height:' + APP_H + 'px">' +
-            '<div class="fph"><span>' + esc(m.num) + ' · приблизьте</span></div>' +
+            '<div class="fph"><span>' + esc(m.num) + ' — рисуется</span></div>' +
             '<iframe class="fr" scrolling="no" title="' + esc(m.num) + '" ' +
               'data-src="fig.html?id=' + encodeURIComponent(m.id) + '" ' +
               'style="width:' + APP_W + 'px;height:' + APP_H + 'px"></iframe>' +
@@ -95,13 +106,15 @@
 
       cards.push({ id: m.id, model: m, fig: f, text: t });
 
-      var h = Math.max(t.offsetHeight, APP_H + 16);
-      colY[ci] = by + h + CELL_GAP;
-      colH[ci] = colY[ci];
+      var h = Math.max(t.offsetHeight + 26, APP_H + 16);
+      rowH = Math.max(rowH, h);
+      rowX += COL_PITCH;
+      maxW = Math.max(maxW, rowX);
+      col++;
     });
 
-    world.style.height = (Math.max(colY[0], colY[1]) + 120) + "px";
-    world.style.width = (colX[1] + FIG_X + FIG_W + 160) + "px";
+    world.style.height = (rowY + rowH + 160) + "px";
+    world.style.width = (maxW + 160) + "px";
   }
 
   /* ---------------- вид ---------------- */
