@@ -13,10 +13,14 @@
   svg.setAttribute("id", "drawLayer");
   svg.setAttribute("width", "12000");
   svg.setAttribute("height", "12000");
+  // Холст стоит в мире с left/top = -4000, viewBox тот же — значит мировые
+  // координаты (x, y) попадают ровно в точку (x, y) доски.
   svg.setAttribute("viewBox", "-4000 -4000 12000 12000");
   svg.style.position = "absolute";
-  svg.style.left = "0";
-  svg.style.top = "0";
+  svg.style.left = "-4000px";
+  svg.style.top = "-4000px";
+  svg.style.width = "12000px";
+  svg.style.height = "12000px";
   svg.style.overflow = "visible";
   svg.style.pointerEvents = "none";
   svg.style.zIndex = "9999";
