@@ -68,7 +68,6 @@
         g.style.top = (by - 46) + "px";
         g.textContent = GROUP[m.id];
         world.appendChild(g);
-        by += 26;
       }
 
       var t = node("div", "b text");
