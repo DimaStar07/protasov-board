@@ -120,13 +120,6 @@
     }
     var cover = Math.PI * 2 - maxGap;
 
-    // круг: почти одинаковый радиус, охват почти полный
-    var aspect = w / Math.max(1, h);
-    if (rMean > 10 && rStd / rMean < 0.17 && cover > Math.PI * 1.45 && aspect > 0.82 && aspect < 1.22) {
-      var rc = (rMean + (w + h) / 4) / 2;
-      return { type: "circle", d: circlePath(mx, my, rc) };
-    }
-
     // прямоугольник / квадрат: точки лежат на границе bbox
     var near = 0, tol = Math.max(6, Math.min(w, h) * 0.13);
     for (i = 0; i < pts.length; i++) {
@@ -144,6 +137,36 @@
         ry0 = (y0 + y1 - s) / 2; ry1 = ry0 + s;
       }
       return { type: "rect", d: "M" + rx0.toFixed(1) + " " + ry0.toFixed(1) + "H" + rx1.toFixed(1) + "V" + ry1.toFixed(1) + "H" + rx0.toFixed(1) + "Z" };
+    }
+
+    // углы: точки накапливаются у 4 углов bbox (проекции угла), а не размазаны по сторонам
+    function angDiff(a1, a2) {
+      var d = Math.abs(a1 - a2) % (Math.PI * 2);
+      return d > Math.PI ? Math.PI * 2 - d : d;
+    }
+    var cornerHits = 0;
+    for (i = 0; i < pts.length; i++) {
+      var pp = pts[i];
+      var aCorner = Math.atan2(pp.y - my, pp.x - mx);
+      var corners = [Math.atan2(y0 - my, x0 - mx), Math.atan2(y0 - my, x1 - mx),
+                     Math.atan2(y1 - my, x1 - mx), Math.atan2(y1 - my, x0 - mx)];
+      var hit = false;
+      for (var ci = 0; ci < 4; ci++) if (angDiff(aCorner, corners[ci]) < 0.35) hit = true;
+      // угловые точки также близки к углу bbox
+      if (!hit) {
+        var cd = Math.min(Math.hypot(pp.x - x0, pp.y - y0), Math.hypot(pp.x - x1, pp.y - y0),
+                          Math.hypot(pp.x - x1, pp.y - y1), Math.hypot(pp.x - x0, pp.y - y1));
+        if (cd < Math.max(10, diag * 0.16)) hit = true;
+      }
+      if (hit) cornerHits++;
+    }
+    var cornerFrac = cornerHits / pts.length;
+
+    // круг: почти одинаковый радиус, охват почти полный, нет сгустков в углах
+    var aspect = w / Math.max(1, h);
+    if (rMean > 10 && rStd / rMean < 0.10 && cover > Math.PI * 1.45 && aspect > 0.82 && aspect < 1.22 && cornerFrac < 0.22) {
+      var rc = (rMean + (w + h) / 4) / 2;
+      return { type: "circle", d: circlePath(mx, my, rc) };
     }
 
     // эллипс: точки на эллипсе, вписанном в bbox
